@@ -35,16 +35,67 @@ rather than code (#D3, #D11, below).
 
 ---
 
-## Recommendation (2026-12-02)
+## Order of implementation (2026-12-02)
 
-Layer the kit inside its single package first, then adopt it in `db-connect`. Do not split it into several PyPI packages yet. Order, riskiest first:
+Layer the kit inside its single package first, then adopt it in `db-connect`. Do not split it into several PyPI packages yet. Reasons and steps: see the delivery plan at the end of this file.
 
-1. **#D28 with #D13:** measure breaker overhead. The design may change depending on the numbers.
-2. **Layering** (#D32 and W2 in the delivery plan below): move `HealthSnapshot` to core, split config from breaker construction, make settings sections pluggable, make `pybreaker` an extra, add an import-rule test.
-3. **#D17 and #D18:** recovery hysteresis and "open wins" reconciliation, with a Valkey flap test.
-4. **#D29, #D19, #D21, #D22:** the blockers `db-connect` and `fastapi_boilerplate` work around today (W4, in [`NEW-FEATURES.md`](./NEW-FEATURES.md)).
+### Impact vs effort
 
-Reasons and steps: see the delivery plan at the end of this file.
+Impact and Effort use the 1–5 scale of the entries below; Priority = Impact ÷ Effort. Size: S ≤ half day, M 1–2 days, L > 2 days.
+
+| ID | Issue | Impact | Effort | Priority | Size | Tier |
+|---|---|:-:|:-:|:-:|:-:|:-:|
+| #D19 | Public `from_exception` and `code` projection | 3 | 1 | 3.00 | S | T1 |
+| #D17 | Recovery hysteresis | 4 | 2 | 2.00 | S | T1 |
+| #D30 | `KeyboardInterrupt` / `SystemExit` counted as failures | 2 | 1 | 2.00 | S | T1 |
+| #D32 | `pybreaker` hard dependency vs README extra | 2 | 1 | 2.00 | S | T1 |
+| #D27 | `details` as an attribute | 2 | 1 | 2.00 | S | T2 |
+| #D14 | Coverage floor 68 → 85 | 3 | 2 | 1.50 | S | T2 |
+| #D26 | Sync provider footguns | 3 | 2 | 1.50 | M | T2 |
+| #D28 | Breaker overhead, two Lua round trips per call | 4 | 3 | 1.33 | M | T1 |
+| #D18 | Breaker "open wins" reconciliation | 3 | 3 | 1.00 | M | T2 |
+| #D20 | Contract-test and env-alias helpers | 2 | 2 | 1.00 | S | T3 |
+| #D11 | Announcement post (needs a person) | 4 | 2 | 2.00 | — | — |
+| #D3 | Co-maintainer (needs a person) | 5 | 4 | 1.25 | — | — |
+
+#D26 is sized M, not S: making `await get_breaker(...)` fail loudly needs an awaitable-guard wrapper; a docs note plus typed overloads alone would be S.
+
+Spot-checked against the code at `main` on 2026-12-02: `except BaseException` at `circuit_breaker/redis_impl.py:141` and `memory_impl.py:125` (#D30); `details` is a `@property` at `exceptions/base.py:42` (#D27); `pybreaker>=1.2` in `pyproject.toml:42` with a `[pybreaker]` extra only in `README.md:56` (#D32); `adapters/__init__.py` exports nothing (#D19); no `consecutive_ok` or `op_timeout` in `src` (#D17); `_fallback` used only on the degraded path in `redis_impl.py` (#D18); `--cov-fail-under=68` at `Makefile:32` (#D14).
+
+### Waves
+
+Risk first, with cheap independent fixes run alongside. One branch per item.
+
+1. **Wave 0: measure (W1).** #D28 with #D13 (benchmarks, in `NEW-FEATURES.md`). Highest uncertainty, and the result may change how #D18 is built. Ends with an ADR.
+2. **Wave 1: quick wins, in parallel with Wave 0.**
+   1. #D30: correctness bug. Also check the exclusion list in `pybreaker_impl.py`.
+   2. #D19: unblocks both boilerplates.
+   3. #D32: also step 4 of the layering plan, so it lands before Wave 2.
+   4. #D27.
+3. **Wave 2: layering (W2).** The remaining steps of the delivery plan W2: `HealthSnapshot` to core, config split from breaker construction, pluggable settings sections, import-rule test.
+4. **Wave 3: recovery correctness (W3).** #D17, then #D18. Both touch `try_recover` and the Redis breaker, so keep them in sequence. The flap test needs a minimal slice of #D12 (chaos suite).
+5. **Wave 4: adoption blockers (W4, in `NEW-FEATURES.md`).** #D29, #D21, #D22.
+6. **Wave 5: hygiene.**
+   1. #D14: after Waves 0 and 3 add Redis-backed tests, so the combined number means something.
+   2. #D26.
+   3. #D20: only when a consumer needs it.
+7. **Outside code, any time.** #D11 has the best leverage of the person-only items; #D3 is the largest long-term risk.
+
+Then cut the release (W5).
+
+### Relation to the earlier recommendation
+
+This order keeps the earlier recommendation (four steps, riskiest first) and its sequence. It adds the defects that recommendation did not schedule and moves two items earlier.
+
+| Earlier step | Earlier content | Where it is now | Change and reason |
+|---|---|---|---|
+| 1 | #D28 with #D13: measure breaker overhead | Wave 0 | Unchanged. Still first. |
+| 2 | Layering: #D32 and W2 | #D32 in Wave 1, rest of W2 in Wave 2 | #D32 is a one-line dependency move with no design risk, so it runs with the quick wins. It still lands before the other layering steps, as W2 step 4 requires. |
+| 3 | #D17 and #D18 with a Valkey flap test | Wave 3 | Unchanged. #D17 before #D18. |
+| 4 | #D29, #D19, #D21, #D22: adoption blockers | #D19 in Wave 1, the rest in Wave 4 | #D19 has effort 1 and the top priority (3.00), and both boilerplates import the private path today. Waiting for Wave 4 bought nothing. |
+| — | Not scheduled | Wave 1: #D30, #D27. Wave 5: #D14, #D26, #D20 | These were in the deferred table. #D30 is a correctness bug at effort 1, so it is scheduled. #D14 waits for the Redis tests from Waves 0 and 3. #D20 stays trigger-gated. |
+
+The physical-split decision is unchanged: stay in one package until a service needs the core without audit, crypto or an adapter, a second maintainer appears, or a feature needs its own release cadence.
 
 ---
 
@@ -382,8 +433,8 @@ W4 (adoption blockers) is in [`NEW-FEATURES.md`](./NEW-FEATURES.md).
 
 | Item | Why deferred | Revisit when |
 |---|---|---|
-| Physical split into several packages | Layering gives the boundaries first; one maintainer. | A trigger in "Recommendation" fires. |
-| #D20, #D26, #D27, #D30 | Found by reading, not yet needed by a use. | `db-connect` or a library needs the behaviour. |
+| Physical split into several packages | Layering gives the boundaries first; one maintainer. | A trigger in "Why layer first and not split" fires. |
+| #D20 | Found by reading, not yet needed by a use. | `db-connect` or a library needs the behaviour. |
 | #D3, #D11 (co-maintainer, announcement) | Need a person, not code. | Public release of `fastkernel`. |
 
 ### Open questions

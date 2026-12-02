@@ -2,7 +2,7 @@
 # `make gate` locally is the same surface CI enforces on a PR. Uses `uv`.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint format types imports test cov audit lock-check dead-symbols gate clean
+.PHONY: help install lint format types imports test cov bench audit lock-check dead-symbols gate clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -30,6 +30,9 @@ test: ## Unit + contract suite (no integration)
 cov: ## Unit + contract with the coverage gate (matches CI)
 	uv run pytest tests -q -m "not integration" \
 		--cov=resilience_kit --cov-report=term --cov-fail-under=68
+
+bench: ## Per-call overhead benchmark; Redis scenarios need REDIS_URL=redis://...
+	uv run python benchmarks/run.py $(if $(REDIS_URL),--redis-url $(REDIS_URL))
 
 audit: ## pip-audit (OSV) on the locked runtime deps
 	uv export --frozen --all-extras --no-dev --no-emit-project \

@@ -1,4 +1,4 @@
-<!-- created: 2026-12-02 | updated: 2026-12-02 -->
+<!-- commit: e991210 | created: 2026-12-02 | updated: 2026-12-02 -->
 # New Features — `resilience-kit`
 
 > Catalog of **open new capabilities**: adapters, tooling, API additions and test infrastructure.
@@ -122,9 +122,11 @@ work around today. Each carries acceptance criteria before a branch opens.
 
 ### #D13 🟡 Load / throughput benchmarks
 
-**Severity:** MEDIUM · **Impact:** 3 · **Effort:** 3 · **Priority:** 1.00 · **GH:** _unfiled_ · **Status:** `open` → v0.3.0
+**Severity:** MEDIUM · **Impact:** 3 · **Effort:** 3 · **Priority:** 1.00 · **GH:** _unfiled_ · **Status:** `in-progress` → v0.3.0
 
 **Where:** New `benchmarks/` + a `bench` CI job
+
+**Shipped 2026-12-02 (first slice, with #D28).** `benchmarks/run.py` measures p50/p95/p99 per call for `@resilient`, breaker, throttle and cache on memory and Redis/Valkey, plus a raw `PING`; `make bench`; numbers in `benchmarks/baseline.json`; ADR-0018. It is a stdlib timing script, not `pytest-benchmark`, which has no p95/p99. Still open: the `bench` CI job, the regression gate, and the end-to-end adapter benchmark under concurrency. Loopback numbers on a laptop moved about 2× at p95 between runs, so the gate needs a stable runner first.
 
 **Problem.** No published throughput/latency numbers for the decorators, the throttle Lua round-trip, or the middleware stack. The global CLAUDE.md performance budget (p95 < 200 ms user-facing) is asserted nowhere and can regress silently.
 
@@ -283,7 +285,7 @@ work around today. Each carries acceptance criteria before a branch opens.
 | #D9 | 🔵 | doctor CLI | 3 | 5 | 0.60 | D | _-_ | open |
 | #D10 | 🔵 | Hosted docs site | 3 | 4 | 0.75 | D | _-_ | open |
 | #D12 | 🟡 | Chaos / fault-injection suite | 4 | 4 | 1.00 | v0.3 | _-_ | open |
-| #D13 | 🟡 | Load / throughput benchmarks | 3 | 3 | 1.00 | v0.3 | _-_ | open |
+| #D13 | 🟡 | Load / throughput benchmarks | 3 | 3 | 1.00 | v0.3 | _-_ | in-progress |
 | #D15 | 🟠 | Native Django sync+async adapters | 4 | 4 | 1.00 | v0.3 | _-_ | open |
 | #D16 | 🟠 | Flask+FastAPI sync/async parity | 4 | 4 | 1.00 | v0.3 | _-_ | open |
 | #D21 | 🟠 | `create_health_router` for the FastAPI adapter | 3 | 2 | 1.50 | v0.3 | _-_ | open |
@@ -305,8 +307,8 @@ Why: each of these is something `db-connect` or `fastapi_boilerplate` currently 
 - **#D21 `create_health_router`.** Accept caller-supplied checks plus the kit's built-in probes. `fastapi_boilerplate` keeps a 324-line `healthcheck.py` because this does not exist.
 - **#D22 public Redis client.** Expose the shared pool so applications stop creating a second one.
 
-W1 to W3 and W5 are in [`KNOWN-ISSUES.md`](./KNOWN-ISSUES.md#delivery-plan). Note W1 covers
-#D13 (benchmarks) together with #D28.
+W1 to W3 and W5 are in [`KNOWN-ISSUES.md`](./KNOWN-ISSUES.md#delivery-plan). W1 (done
+2026-12-02) delivered the first slice of #D13 together with #D28.
 
 ### Deferred, with revisit triggers
 

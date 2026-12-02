@@ -7,6 +7,7 @@ All notable changes to `resilience-kit` are documented here. Format: [Keep a Cha
 ### Added
 
 - `benchmarks/run.py` and `make bench`: per-call p50/p95/p99 overhead of `@resilient`, the breaker, the throttle and the cache on memory and Redis/Valkey, against a bare coroutine call and a raw `PING`. First numbers in `benchmarks/baseline.json`. Dev-only, not shipped in the wheel. (#D13, first slice)
+- ADR-0018: the Redis breaker keeps its two round trips per call (about 1.2 ms at p95 on loopback Valkey 8, 0.6% of a 200 ms budget), with revisit triggers. Closes #D28.
 - `py-spy` dev dependency for profiling.
 
 ## [0.2.0] - 2026-07-04

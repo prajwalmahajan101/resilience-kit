@@ -1,4 +1,4 @@
-<!-- created: 2026-06-24 | updated: 2026-12-02 -->
+<!-- commit: e991210 | created: 2026-06-24 | updated: 2026-12-02 -->
 # Known Issues — `resilience-kit`
 
 > Live catalog of **open defects and gaps in existing behaviour**, from the four-lens audit
@@ -22,7 +22,7 @@ subset (#D1 shared Redis client, #D2 sync-breaker loop-rebind, #D4 Hypothesis
 property tests, #D5 SBOM, #D6 signed releases). See [`CHANGELOG.md`](./CHANGELOG.md)
 `[0.2.0]` and ADRs 0012–0017 for the detail.
 
-**27 items remain open:** 10 issues here, 15 features in
+**27 items remain open:** 10 issues here (#D28 closed by ADR-0018, #D33 added), 15 features in
 [`NEW-FEATURES.md`](./NEW-FEATURES.md), and 2 items that need a person
 rather than code (#D3, #D11, below).
 
@@ -52,7 +52,7 @@ Impact and Effort use the 1–5 scale of the entries below; Priority = Impact ÷
 | #D27 | `details` as an attribute | 2 | 1 | 2.00 | S | T2 |
 | #D14 | Coverage floor 68 → 85 | 3 | 2 | 1.50 | S | T2 |
 | #D26 | Sync provider footguns | 3 | 2 | 1.50 | M | T2 |
-| #D28 | Breaker overhead, two Lua round trips per call | 4 | 3 | 1.33 | M | T1 |
+| #D33 | `retry_on_failure` rebuilds policy per call | 1 | 1 | 1.00 | S | T3 |
 | #D18 | Breaker "open wins" reconciliation | 3 | 3 | 1.00 | M | T2 |
 | #D20 | Contract-test and env-alias helpers | 2 | 2 | 1.00 | S | T3 |
 | #D11 | Announcement post (needs a person) | 4 | 2 | 2.00 | — | — |
@@ -66,7 +66,7 @@ Spot-checked against the code at `main` on 2026-12-02: `except BaseException` at
 
 Risk first, with cheap independent fixes run alongside. One branch per item.
 
-1. **Wave 0: measure (W1).** #D28 with #D13 (benchmarks, in `NEW-FEATURES.md`). Highest uncertainty, and the result may change how #D18 is built. Ends with an ADR.
+1. **Wave 0: measure (W1). Done 2026-12-02.** #D28 closed by [ADR-0018](./docs/adr/0018-redis-breaker-overhead.md): two round trips cost about 1.2 ms at p95 per call (0.6% of the 200 ms budget), so no mitigation, and #D18 is not constrained by it. First slice of #D13 shipped (`benchmarks/run.py`, `benchmarks/baseline.json`).
 2. **Wave 1: quick wins, in parallel with Wave 0.**
    1. #D30: correctness bug. Also check the exclusion list in `pybreaker_impl.py`.
    2. #D19: unblocks both boilerplates.
@@ -78,7 +78,8 @@ Risk first, with cheap independent fixes run alongside. One branch per item.
 6. **Wave 5: hygiene.**
    1. #D14: after Waves 0 and 3 add Redis-backed tests, so the combined number means something.
    2. #D26.
-   3. #D20: only when a consumer needs it.
+   3. #D33: cheap, found by the Wave 0 benchmark.
+   4. #D20: only when a consumer needs it.
 7. **Outside code, any time.** #D11 has the best leverage of the person-only items; #D3 is the largest long-term risk.
 
 Then cut the release (W5).
@@ -89,7 +90,7 @@ This order keeps the earlier recommendation (four steps, riskiest first) and its
 
 | Earlier step | Earlier content | Where it is now | Change and reason |
 |---|---|---|---|
-| 1 | #D28 with #D13: measure breaker overhead | Wave 0 | Unchanged. Still first. |
+| 1 | #D28 with #D13: measure breaker overhead | Wave 0 | Unchanged. Done: ADR-0018. |
 | 2 | Layering: #D32 and W2 | #D32 in Wave 1, rest of W2 in Wave 2 | #D32 is a one-line dependency move with no design risk, so it runs with the quick wins. It still lands before the other layering steps, as W2 step 4 requires. |
 | 3 | #D17 and #D18 with a Valkey flap test | Wave 3 | Unchanged. #D17 before #D18. |
 | 4 | #D29, #D19, #D21, #D22: adoption blockers | #D19 in Wave 1, the rest in Wave 4 | #D19 has effort 1 and the top priority (3.00), and both boilerplates import the private path today. Waiting for Wave 4 bought nothing. |
@@ -108,7 +109,7 @@ The physical-split decision is unchanged: stay in one package until a service ne
 - [#D20 — Contract-test and env-alias helper ergonomics](#d20--contract-test-and-env-alias-helper-ergonomics)
 - [#D26 — Sync provider footguns (`get_cache`, `get_throttle`, `get_breaker`)](#d26--sync-provider-footguns-get_cache-get_throttle-get_breaker)
 - [#D27 — `ResilienceKitError.details` as an attribute](#d27--resiliencekiterrordetails-as-an-attribute)
-- [#D28 — Breaker overhead: two Lua round trips per protected call](#d28--breaker-overhead-two-lua-round-trips-per-protected-call)
+- [#D33 — `retry_on_failure` rebuilds the retry policy on every call](#d33--retry_on_failure-rebuilds-the-retry-policy-on-every-call)
 - [#D30 — Breaker records `KeyboardInterrupt` / `SystemExit` as failures](#d30--breaker-records-keyboardinterrupt--systemexit-as-failures)
 - [#D32 — `pybreaker` is a hard dependency and the README lists a `[pybreaker]` extra that does not exist](#d32--pybreaker-is-a-hard-dependency-and-the-readme-lists-a-pybreaker-extra-that-does-not-exist)
 
@@ -238,19 +239,19 @@ Needs a person, not code:
 
 ---
 
-### #D28 🟠 Breaker overhead: two Lua round trips per protected call
+### #D33 🟢 `retry_on_failure` rebuilds the retry policy on every call
 
-**Severity:** HIGH · **Impact:** 4 · **Effort:** 3 · **Priority:** 1.33 · **GH:** _unfiled_ · **Status:** `open` → v0.3.0
+**Severity:** LOW · **Impact:** 1 · **Effort:** 1 · **Priority:** 1.00 · **GH:** _unfiled_ · **Status:** `open` → v0.3.0
 
-**Where:** `circuit_breaker/redis_impl.py` (`call`, `_eval`)
+**Where:** `src/resilience_kit/retry/decorator.py` (`retry_on_failure`, async and sync wrappers); `registry.py` (`get_config`)
 
-**Problem.** Each `RedisAsyncBreaker.call` runs `is_available` and then `record_failure` or `record_success`, both through Lua on Redis/Valkey, adding two network round trips to every outbound call. No measurement exists (#D13).
+**Problem.** Each call through `@resilient` / `@retry_on_failure` calls `registry.get_config(service_name)`, which builds a fresh `RetryPolicy`, `BreakerConfig` and `ServiceConfig`, then builds a new `retry(...)` decorator around `func` (with `functools.wraps`). Measured in `benchmarks/baseline.json`: `resilient_memory` adds 19.7 µs at p50 against 3.8 µs for `breaker_memory` alone. A cProfile run shows `functools.update_wrapper` and `get_config` once per call. Negligible against a 200 ms budget; it is waste on the hot path.
 
-**Fix.** Benchmark first. If it matters, add a short local cache of the CLOSED state, or batch the record into the next `is_available`.
+**Fix.** Cache the built retry wrapper per service and invalidate it when `register_service` changes that service's config (the registry already pops the cached breaker there). Keep the lazy read, so late registration still works.
 
-**Acceptance.** A benchmark states per-call overhead at p50 and p95 against memory and Redis backends, and the chosen mitigation shows a lower figure.
+**Acceptance.** `resilient_memory` in `benchmarks/run.py` drops to within 2× `breaker_memory` at p50, and a test shows a `register_service` after decoration still takes effect.
 
-**Source:** code read, unmeasured. Pairs with #D13.
+**Source:** benchmark and cProfile run on 2026-12-02 (ADR-0018).
 
 ---
 
@@ -339,7 +340,7 @@ Cross-post: HackerNews `Show HN`, Reddit `r/Python`, Lobste.rs.
 | #D20 | 🟡 | Contract-test and env-alias helper ergonomics | 2 | 2 | 1.00 | v0.3 | _-_ | open |
 | #D26 | 🟡 | Sync provider footguns (`get_cache`, `get_throttle`, `get_breaker`) | 3 | 2 | 1.50 | v0.3 | _-_ | open |
 | #D27 | 🟡 | `ResilienceKitError.details` as an attribute | 2 | 1 | 2.00 | v0.3 | _-_ | open |
-| #D28 | 🟠 | Breaker overhead: two Lua round trips per protected call | 4 | 3 | 1.33 | v0.3 | _-_ | open |
+| #D33 | 🟢 | `retry_on_failure` rebuilds the retry policy per call | 1 | 1 | 1.00 | v0.3 | _-_ | open |
 | #D30 | 🟢 | Breaker records `KeyboardInterrupt` / `SystemExit` as failures | 2 | 1 | 2.00 | v0.3 | _-_ | open |
 | #D32 | 🟢 | pybreaker hard dependency vs README extra | 2 | 1 | 2.00 | v0.3 | _-_ | open |
 | #D3 | 🟠 | Bus factor — co-maintainer | 5 | 4 | 1.25 | D | _-_ | deferred → v0.3.0 |
@@ -375,7 +376,9 @@ Revisit the physical split when any of these happens:
 - Every fix removes its section from `KNOWN-ISSUES.md` in the same commit, as that file's update protocol says.
 - Existing import paths keep working (re-exports) until 1.0.
 
-### W1. Measure breaker overhead (#D28, #D13)
+### W1. Measure breaker overhead (#D28, #D13): done 2026-12-02
+
+Outcome: [ADR-0018](./docs/adr/0018-redis-breaker-overhead.md) keeps the two round trips. Step 1 used a stdlib timing script (`benchmarks/run.py`) instead of `pytest-benchmark`, which reports quartiles but not p95 or p99. Steps as planned:
 
 Why first: the design of the Redis breaker may have to change depending on the result, so this is the highest-uncertainty item. `RedisAsyncBreaker.call` runs two Lua round trips per protected call (`is_available`, then `record_success` or `record_failure`; *verified* in `circuit_breaker/redis_impl.py`). `db-connect` has a p95 budget of 200ms and a measured baseline of p95 107.64ms at 8 workers.
 
@@ -439,7 +442,7 @@ W4 (adoption blockers) is in [`NEW-FEATURES.md`](./NEW-FEATURES.md).
 
 ### Open questions
 
-- What overhead per protected call is acceptable? Decide with the W1 numbers. The end-to-end budget is p95 under 200ms.
+- What overhead per protected call is acceptable? Answered by ADR-0018: about 1.2 ms at p95 per Redis-breaker call is accepted; revisit triggers are in the ADR.
 - Should the breaker's per-process state be per-app or per-process by default (#D29)? Default per-process, injectable.
 - Should settings sections register by entry point or by an explicit function call? Decide in the W2 step 3 ADR.
 

@@ -4,6 +4,12 @@ All notable changes to `resilience-kit` are documented here. Format: [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- `benchmarks/run.py` and `make bench`: per-call p50/p95/p99 overhead of `@resilient`, the breaker, the throttle and the cache on memory and Redis/Valkey, against a bare coroutine call and a raw `PING`. First numbers in `benchmarks/baseline.json`. Dev-only, not shipped in the wheel. (#D13, first slice)
+- ADR-0018: the Redis breaker keeps its two round trips per call (about 1.2 ms at p95 on loopback Valkey 8, 0.6% of a 200 ms budget), with revisit triggers. Closes #D28.
+- `py-spy` dev dependency for profiling.
+
 ## [0.2.0] - 2026-07-04
 
 This minor folds the Lane A quick-wins, the Lane B correctness/security patch, the Lane C observability + crypto-rotation + ASGI work, and the Lane D hardening subset into a single release (rather than splitting v0.1.1 / v0.2.0 / v0.3.0). Surface is additive — v0.1.0 users upgrade with a pin bump. Deferred to a later minor: naming a co-maintainer (#D3), the announcement post (#D11), and the ecosystem adapters (Flask #D7, Celery #D8, `doctor` CLI #D9, hosted docs site #D10).

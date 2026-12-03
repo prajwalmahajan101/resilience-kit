@@ -29,6 +29,7 @@ resilience-kit/
 ├── mypy.ini                                # [M0] --strict
 ├── importlinter.cfg                        # [M0] enforces L0–L4 layer rules from LLD §1
 │
+├── benchmarks/                             # [v0.3.0] run.py per-call overhead + baseline.json (ADR-0018)
 ├── docs/
 │   ├── PRD.md                              # ✓ exists — product requirements
 │   ├── ROADMAP.md                          # ✓ exists — milestones & features
@@ -56,7 +57,8 @@ resilience-kit/
 │       ├── 0014-fernet-multikey-rotation.md  # [v0.2.0] Lane C #C1
 │       ├── 0015-metrics-cardinality-contract.md  # [v0.2.0] Lane C #C2
 │       ├── 0016-trace-context-propagation.md  # [v0.2.0] Lane C #C3
-│       └── 0017-single-shared-redis-client.md  # [v0.2.0] Lane D #D1
+│       ├── 0017-single-shared-redis-client.md  # [v0.2.0] Lane D #D1
+│       └── 0018-redis-breaker-overhead.md  # [v0.3.0] #D28
 │
 ├── src/
 │   └── resilience_kit/
